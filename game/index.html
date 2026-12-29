@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#6fc3e6" />
     <meta name="description" content="Citrus Journey — бегайте щенком по парящему архипелагу, собирайте плоды и перья. 3D-игра в браузере." />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='24' fill='%23ff9a1f'/%3E%3Ccircle cx='24' cy='30' r='5' fill='%23ffc46a' opacity='.7'/%3E%3Cpath d='M32 12c4-8 14-9 18-6-3 7-11 9-18 6z' fill='%2374cf3f'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='13' cy='30' rx='10' ry='19' fill='%237a4221' transform='rotate(18 13 30)'/%3E%3Cellipse cx='51' cy='30' rx='10' ry='19' fill='%237a4221' transform='rotate(-18 51 30)'/%3E%3Ccircle cx='32' cy='34' r='22' fill='%23d98a3d'/%3E%3Cellipse cx='32' cy='44' rx='13' ry='10' fill='%23fff0d6'/%3E%3Ccircle cx='23' cy='29' r='4' fill='%23241d18'/%3E%3Ccircle cx='41' cy='29' r='4' fill='%23241d18'/%3E%3Cellipse cx='32' cy='39' rx='6' ry='4' fill='%23241d18'/%3E%3C/svg%3E" />
     <title>Citrus Journey</title>
     <script type="importmap">
       {
@@ -3581,6 +3581,7 @@
 
       // Поза щенка: галоп по пройденному пути, виляние на месте, вытянутые лапы в воздухе
       const RUN_PHASE = [0, 0.7, Math.PI, Math.PI + 0.7];
+      const PAWS = [[0.093, 0.125], [-0.093, 0.125], [0.093, -0.145], [-0.093, -0.145]]; // подошвы в покое
       function animatePuppy(dt) {
         const st = citrusState;
         const { root, face, tilt, torso, head, ears, tail, legs, pose } = citrus;
@@ -3610,16 +3611,26 @@
         tail.rotation.z = Math.sin(pose.time * 11) * (0.2 + 0.45 * idle);
         tail.rotation.x = -0.75 - 0.4 * pose.run;
 
-        // Наклон по склону. Опора берётся по высшей точке пятна, поэтому на скате
-        // центр висит над землёй: настолько же опускаем щенка, чтобы лапы касались.
+        // Наклон по склону. Высота — по земле под каждой лапой: опускаем (или
+        // приподнимаем) щенка до первого касания, чтобы ни одна лапа не тонула.
         const n = st.groundNormal;
         const flat = !st.grounded || n.y < 0.5;
         const sin = Math.sin(st.heading), cos = Math.cos(st.heading);
         const pitch = flat ? 0 : Math.atan2(n.x * sin + n.z * cos, n.y);
         const roll = flat ? 0 : -Math.atan2(n.x * cos - n.z * sin, n.y);
-        const drop = flat ? 0 : (CITRUS.radius * 0.62 * Math.max(Math.abs(n.x), Math.abs(n.z))) / n.y;
         tilt.rotation.x = THREE.MathUtils.damp(tilt.rotation.x, pitch, 10, dt);
         tilt.rotation.z = THREE.MathUtils.damp(tilt.rotation.z, roll, 10, dt);
+        let gap = Infinity;
+        if (!flat) {
+          for (const [x, z] of PAWS) {
+            _tmp.set(x, 0, z).applyEuler(tilt.rotation).applyAxisAngle(UP, st.heading).add(st.pos);
+            _tmp.y -= CITRUS.radius;
+            const under = surfaceAt(_tmp.x, _tmp.z, st.pos.y + CITRUS.radius + 1.2);
+            if (under) gap = Math.min(gap, _tmp.y - under.y);
+          }
+        }
+        // предел 0.12 — чтобы у кромки щенок не проваливался к земле далеко внизу
+        const drop = gap === Infinity ? 0 : clamp(gap, -0.12, 0.12);
         tilt.position.y = THREE.MathUtils.damp(tilt.position.y, -CITRUS.radius - drop, 18, dt);
 
         face.rotation.y = st.heading;
