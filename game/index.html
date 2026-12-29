@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#6fc3e6" />
-    <meta name="description" content="Citrus Journey — катите цитрус по парящему архипелагу, собирайте плоды и перья. 3D-игра в браузере." />
+    <meta name="description" content="Citrus Journey — бегайте щенком по парящему архипелагу, собирайте плоды и перья. 3D-игра в браузере." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='24' fill='%23ff9a1f'/%3E%3Ccircle cx='24' cy='30' r='5' fill='%23ffc46a' opacity='.7'/%3E%3Cpath d='M32 12c4-8 14-9 18-6-3 7-11 9-18 6z' fill='%2374cf3f'/%3E%3C/svg%3E" />
     <title>Citrus Journey</title>
     <script type="importmap">
@@ -188,7 +188,7 @@
     <div id="about" class="panel" hidden>
       <b>Citrus Journey</b>
       <p>Острова связаны мостами и идут по цепочке от джунглей к рассветному острову.</p>
-      <p>Стрелки или WASD — катиться, пробел — прыжок, F — вид от третьего лица или обзор. На телефоне и планшете: стик слева внизу — катиться, кнопка справа — прыжок; камера — перетаскиванием по экрану.</p>
+      <p>Стрелки или WASD — бежать, пробел — прыжок, F — вид от третьего лица или обзор. На телефоне и планшете: стик слева внизу — бежать, кнопка справа — прыжок; камера — перетаскиванием по экрану.</p>
       <p>Плоды лежат на земле, перья висят в воздухе: до них достать можно только прыжком.</p>
       <p>Сорвались с края — вернётесь в центр своего острова. Собранное сохраняется в браузере.</p>
     </div>
@@ -312,7 +312,7 @@
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       document.getElementById('view').appendChild(renderer.domElement);
       renderer.domElement.setAttribute('role', 'img');
-      renderer.domElement.setAttribute('aria-label', 'Парящий архипелаг: цитрус катится по островам');
+      renderer.domElement.setAttribute('aria-label', 'Парящий архипелаг: щенок бегает по островам');
 
       // Видеокарта может сбросить контекст (сон ноутбука, драйвер, нехватка памяти).
       // Просим браузер вернуть его и перезапускаемся с чистого листа.
@@ -355,7 +355,7 @@
       scene.add(sun);
       scene.add(sun.target);
 
-      // Солнце едет за цитрусом: тени всегда вокруг игрока, а не только у старта.
+      // Солнце едет за щенком: тени всегда вокруг игрока, а не только у старта.
       // Цель привязана к сетке текселей карты теней в осях света — иначе при
       // движении края теней дрожат.
       const SUN_OFFSET = sun.position.clone();
@@ -384,7 +384,10 @@
       const M = {
         cloud: flat(0xffffff, { roughness: 1 }),
         coconut: flat(0x4a3323),
-        citrus: flat(0xff9a1f),
+        puppyFur: flat(0xd98a3d),
+        puppyCream: flat(0xfff0d6),
+        puppyEar: flat(0x7a4221),
+        puppyCollar: flat(0xe0483c),
         leafFresh: flat(0x74cf3f, { side: THREE.DoubleSide }),
         eyeWhite: flat(0xfdfbf5),
         eyeDark: flat(0x241d18),
@@ -3033,10 +3036,10 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
       }
       // =====================================================================
-      // 11. ПЕРСОНАЖ «ЦИТРУС»
-      //     Катается в мировых координатах архипелага: стрелки (или WASD) —
+      // 11. ПЕРСОНАЖ «ЩЕНОК» (внутреннее имя — citrus)
+      //     Щенок. Бегает в мировых координатах архипелага: стрелки (или WASD) —
       //     движение относительно камеры, пробел — прыжок. Опора ищется лучом
-      //     вниз по всем поверхностям (острова и мосты), поэтому качение по
+      //     вниз по всем поверхностям (острова и мосты), поэтому бег по
       //     холму, мосту и краю считается самой геометрией. За кромкой падает
       //     и возвращается в центр острова, с которого сорвался.
       // =====================================================================
@@ -3059,37 +3062,76 @@
         step: 1 / 120,    // шаг симуляции
       };
 
+      // Персонаж — щенок. root стоит в центре сферы столкновения, лапы на -radius.
       const citrus = (() => {
         const R = CITRUS.radius;
-        const root = new THREE.Group(); // точка на земле и курс
-        const body = new THREE.Group(); // катится
-        const face = new THREE.Group(); // держится ровно и смотрит по курсу
-        root.add(body, face);
+        const root = new THREE.Group();
+        const face = new THREE.Group(); // курс
+        const tilt = new THREE.Group(); // наклон по склону, точка опоры — под лапами
+        tilt.position.y = -R;
+        root.add(face);
+        face.add(tilt);
 
-        body.add(reg(new THREE.Mesh(blob(world, R, 2, 0.07), M.citrus)));
+        const ball = new THREE.IcosahedronGeometry(1, 1);
+        const pebble = new THREE.IcosahedronGeometry(1, 0);
+        const group = (parent, x, y, z) => {
+          const g = new THREE.Group();
+          g.position.set(x, y, z);
+          parent.add(g);
+          return g;
+        };
+        const part = (parent, geo, mat, [x, y, z], [sx, sy, sz], role = 'solid') => {
+          const m = reg(new THREE.Mesh(geo, mat), role);
+          m.position.set(x, y, z);
+          m.scale.set(sx, sy, sz);
+          parent.add(m);
+          return m;
+        };
 
+        // Туловище, голова и хвост качаются при беге; лапы крепятся отдельно
+        const torso = group(tilt, 0, 0, 0);
+        part(torso, ball, M.puppyFur, [0, 0.27, -0.03], [0.15, 0.14, 0.23]);
+        part(torso, ball, M.puppyCream, [0, 0.245, 0.07], [0.125, 0.12, 0.13], 'detail');
+        const collar = part(torso, new THREE.TorusGeometry(0.108, 0.022, 5, 12), M.puppyCollar, [0, 0.33, 0.14], [1, 1, 1], 'detail');
+        collar.rotation.x = 1.15;
+        part(torso, pebble, M.fruit, [0, 0.265, 0.232], [0.025, 0.025, 0.018], 'detail');
+
+        const head = group(torso, 0, 0.45, 0.17);
+        part(head, ball, M.puppyFur, [0, 0, 0], [0.155, 0.14, 0.14]);
+        part(head, ball, M.puppyCream, [0, -0.045, 0.125], [0.085, 0.065, 0.085]);
+        part(head, pebble, M.eyeDark, [0, -0.015, 0.205], [0.036, 0.028, 0.028], 'detail');
+        part(head, pebble, M.puppyCollar, [0, -0.1, 0.165], [0.026, 0.012, 0.035], 'detail'); // язык
         for (const s of [-1, 1]) {
-          const eye = reg(new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), M.eyeWhite));
-          eye.position.set(s * 0.115, 0.055, 0.275);
-          face.add(eye);
-          const pupil = reg(new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), M.eyeDark));
-          pupil.position.set(s * 0.115, 0.055, 0.325);
-          face.add(pupil);
+          part(head, ball, M.eyeWhite, [s * 0.066, 0.035, 0.118], [0.034, 0.038, 0.024], 'detail');
+          part(head, ball, M.eyeDark, [s * 0.066, 0.033, 0.14], [0.023, 0.027, 0.012], 'detail');
         }
-        const smile = reg(new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 6, 14, Math.PI), M.eyeDark));
-        smile.position.set(0, -0.06, 0.295);
-        smile.rotation.z = Math.PI;
-        face.add(smile);
+        const ears = [-1, 1].map((s) => {
+          const ear = group(head, s * 0.11, 0.095, -0.01);
+          part(ear, ball, M.puppyEar, [s * 0.035, -0.07, 0], [0.042, 0.105, 0.07]);
+          ear.rotation.z = s * 0.25;
+          return ear;
+        });
 
-        const stem = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.1, 6), M.rope));
-        stem.position.set(0, R + 0.04, 0);
-        face.add(stem);
-        const leaf = reg(new THREE.Mesh(makeLeaf(0.3, 0.13, 0.35), M.leafFresh));
-        leaf.position.set(0.07, R + 0.06, 0);
-        leaf.rotation.set(-0.6, 0.5, 0.8);
-        face.add(leaf);
+        const tail = group(torso, 0, 0.33, -0.23);
+        const tailGeo = new THREE.ConeGeometry(0.05, 0.22, 6);
+        tailGeo.translate(0, 0.11, 0);
+        part(tail, tailGeo, M.puppyFur, [0, 0, 0], [1, 1, 1]);
+        part(tail, pebble, M.puppyCream, [0, 0.2, 0], [0.028, 0.038, 0.028], 'detail');
+        tail.rotation.x = -0.75;
 
-        return { root, body, face };
+        // Лапа: бедро на высоте LEG, подошва при нулевом угле ровно на земле
+        const LEG = 0.22;
+        const legGeo = new THREE.CylinderGeometry(0.047, 0.038, LEG - 0.04, 6);
+        const pawGeo = new THREE.BoxGeometry(0.092, 0.05, 0.115);
+        // порядок: передняя левая, передняя правая, задняя левая, задняя правая
+        const legs = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => {
+          const hip = group(tilt, sx * 0.093, LEG, sz > 0 ? 0.11 : -0.16);
+          part(hip, legGeo, M.puppyFur, [0, -(LEG - 0.04) / 2, 0], [1, 1, 1]);
+          part(hip, pawGeo, M.puppyCream, [0, -LEG + 0.025, 0.015], [1, 1, 1]);
+          return hip;
+        });
+
+        return { root, face, tilt, torso, head, ears, tail, legs, pose: { time: 0, stride: 0, run: 0, air: 0 } };
       })();
       scene.add(citrus.root);
 
@@ -3254,7 +3296,6 @@
         jumpBuffer: 0,
         jumpHeld: false,
         jumpTimer: 99,
-        spin: new THREE.Quaternion(),
         island: home,
         groundY: null,
         groundNormal: new THREE.Vector3(0, 1, 0),
@@ -3339,10 +3380,12 @@
         st.heading = Math.atan2(_islandPos.x - st.pos.x, _islandPos.z - st.pos.z);
         citrus.root.position.copy(st.pos);
         citrus.face.rotation.y = st.heading;
+        citrus.tilt.rotation.set(0, 0, 0);
+        citrus.tilt.position.y = -CITRUS.radius;
         // После срыва камера встаёт на место сразу, а не летит через полкарты
         if (view.follow) placeCameraBehind();
         if (fell) {
-          notify(`Цитрус сорвался — он снова на острове «${rec.name}»`);
+          notify(`Щенок сорвался — он снова на острове «${rec.name}»`);
           audio.sfx.fell();
         }
       }
@@ -3424,7 +3467,7 @@
             const dxp = st.pos.x - pond.x, dzp = st.pos.z - pond.z;
             if (dxp * dxp + dzp * dzp < pond.r * pond.r) {
               if (st.island.hazard === 'lava') {
-                notify('Лава — Цитрус выбирается на берег');
+                notify('Лава — щенок выбирается на берег');
                 resetCitrus(false);
                 return;
               }
@@ -3536,6 +3579,53 @@
         }
       }
 
+      // Поза щенка: галоп по пройденному пути, виляние на месте, вытянутые лапы в воздухе
+      const RUN_PHASE = [0, 0.7, Math.PI, Math.PI + 0.7];
+      function animatePuppy(dt) {
+        const st = citrusState;
+        const { root, face, tilt, torso, head, ears, tail, legs, pose } = citrus;
+        const speed = Math.hypot(st.vel.x, st.vel.z);
+        // coyote отсекает мелкие отрывы на бугорках: прыжок обнуляет его сразу
+        const airborne = !st.grounded && st.coyote < 0.04;
+        const k = 1 - Math.exp(-14 * dt);
+        pose.time += dt;
+        pose.stride = (pose.stride + speed * dt * 4.2) % TAU;
+        pose.run += (Math.min(1, speed / (CITRUS.maxSpeed * 0.6)) - pose.run) * k;
+        pose.air += ((airborne ? 1 : 0) - pose.air) * k;
+        const run = pose.run * (1 - pose.air);
+
+        legs.forEach((leg, i) => {
+          const gallop = Math.sin(pose.stride + RUN_PHASE[i]) * 0.8 * run;
+          leg.rotation.x = gallop + (i < 2 ? -0.95 : 0.95) * pose.air;
+        });
+        const bob = Math.abs(Math.sin(pose.stride)) * 0.035 * run;
+        torso.position.y = bob + Math.sin(pose.time * 3) * 0.004 * (1 - pose.run);
+        torso.rotation.x = Math.sin(pose.stride + 1.2) * 0.07 * run;
+        head.rotation.x = -torso.rotation.x * 0.6;
+        ears.forEach((ear, i) => {
+          const s = i ? 1 : -1;
+          ear.rotation.z = s * (0.25 + 0.45 * run * Math.abs(Math.sin(pose.stride)) + 0.7 * pose.air);
+        });
+        const idle = 1 - pose.run;
+        tail.rotation.z = Math.sin(pose.time * 11) * (0.2 + 0.45 * idle);
+        tail.rotation.x = -0.75 - 0.4 * pose.run;
+
+        // Наклон по склону. Опора берётся по высшей точке пятна, поэтому на скате
+        // центр висит над землёй: настолько же опускаем щенка, чтобы лапы касались.
+        const n = st.groundNormal;
+        const flat = !st.grounded || n.y < 0.5;
+        const sin = Math.sin(st.heading), cos = Math.cos(st.heading);
+        const pitch = flat ? 0 : Math.atan2(n.x * sin + n.z * cos, n.y);
+        const roll = flat ? 0 : -Math.atan2(n.x * cos - n.z * sin, n.y);
+        const drop = flat ? 0 : (CITRUS.radius * 0.62 * Math.max(Math.abs(n.x), Math.abs(n.z))) / n.y;
+        tilt.rotation.x = THREE.MathUtils.damp(tilt.rotation.x, pitch, 10, dt);
+        tilt.rotation.z = THREE.MathUtils.damp(tilt.rotation.z, roll, 10, dt);
+        tilt.position.y = THREE.MathUtils.damp(tilt.position.y, -CITRUS.radius - drop, 18, dt);
+
+        face.rotation.y = st.heading;
+        root.position.copy(st.pos);
+      }
+
       function updateCitrus(dt, frozen) {
         const st = citrusState;
         if (frozen) {
@@ -3553,23 +3643,12 @@
         const islandY = st.island ? st.island.group.getWorldPosition(_islandPos).y : 0;
         if (st.pos.y < islandY - CITRUS.fallDepth) resetCitrus(true);
 
-        const speed = st.vel.length();
-        st.rollSpeed = speed;
-        if (speed > 0.08) {
+        st.rollSpeed = st.vel.length();
+        // Только горизонтальный ход: прыжок на месте не разворачивает щенка
+        if (Math.hypot(st.vel.x, st.vel.z) > 0.08) {
           st.heading = dampAngle(st.heading, Math.atan2(st.vel.x, st.vel.z), CITRUS.turn, dt);
-          _tmp.copy(st.vel).normalize();
-          _axis.crossVectors(st.grounded ? st.groundNormal : UP, _tmp);
-          if (_axis.lengthSq() > 1e-8) {
-            _deltaQ.setFromAxisAngle(_axis.normalize(), (speed * dt) / CITRUS.radius);
-            st.spin.premultiply(_deltaQ);
-            citrus.body.quaternion.copy(st.spin);
-          }
         }
-
-        // Шар остаётся шаром: форма не деформируется, читаются только качение
-        // и поворот лица — так силуэт всегда узнаваем
-        citrus.root.position.copy(st.pos);
-        citrus.face.rotation.y = st.heading;
+        animatePuppy(dt);
       }
 
       // Катящиеся камни: своя опора, своё трение, толчок шаром
