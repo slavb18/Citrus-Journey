@@ -413,6 +413,8 @@ function makeThing(type, mat) {
 
 const chuteGeo = new THREE.SphereGeometry(0.75, 10, 4, 0, TAU, 0, Math.PI / 2.4);
 const ringGeo = new THREE.RingGeometry(0.34, 0.44, 24);
+const cordGeo = new THREE.BufferGeometry().setFromPoints([[0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]
+  .flatMap(([x, z]) => [new THREE.Vector3(0, 0.45, 0), new THREE.Vector3(x, 1.35, z)]));
 const items = [];
 function freeSpot() {
   let x = 0, z = 0;
@@ -434,9 +436,7 @@ function addItem(type, mat, x, z, mode) {
     it.y = 7;
     it.chute = group(g, 0, 0, 0);
     mesh(it.chute, chuteGeo, M.chute, [0, 1.15, 0]);
-    const pts = [];
-    for (const s of [-1, 1]) pts.push(new THREE.Vector3(0, 0.45, 0), new THREE.Vector3(s * 0.7, 1.35, 0), new THREE.Vector3(0, 0.45, 0), new THREE.Vector3(0, 1.35, s * 0.7));
-    it.chute.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), M.cord));
+    it.chute.add(new THREE.LineSegments(cordGeo, M.cord));
   }
   if (mode === 'pop') node.scale.setScalar(0.01);
   items.push(it);
@@ -719,6 +719,7 @@ function updateClock() {
 }
 
 function reset() {
+  jumpQueued = 0;
   Object.assign(P, { x: 0, z: 5, y: 0, vx: 0, vz: 0, vy: 0, heading: Math.PI, safe: 0 });
   Object.assign(S, { paused: false, t: 0, carried: [], delivered: 0, toys: 0, gifts: 0, score: 0, hits: 0, spawnIn: 1, throwIn: 5, finale: 0, rocketIn: 0, lastTick: 0, record: false });
   while (items.length) removeItem(items[0]);
@@ -740,7 +741,7 @@ const stick = { x: 0, y: 0, id: null };
 let jumpQueued = 0;
 const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
 addEventListener('keydown', (e) => {
-  if (KEYMAP[e.code]) { keys.add(e.code); e.preventDefault(); }
+  if (KEYMAP[e.code]) { keys.add(e.code); if (S.state === 'play') e.preventDefault(); }
   if (e.code === 'Space' && S.state === 'play') { e.preventDefault(); if (!e.repeat) jumpQueued = 0.16; }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Space' && S.state === 'play') e.preventDefault(); });
@@ -771,6 +772,7 @@ function startGame() {
   audio.start();
   reset();
   S.state = 'play';
+  resize(); // снять сдвиг кадра с экрана итогов
   $('start').classList.add('hidden');
   $('result').classList.add('hidden');
   $('pause').classList.add('hidden');
@@ -950,6 +952,7 @@ function midnight() {
   S.state = 'finale';
   S.finale = 0;
   lightBulbs(BULBS);
+  snowmen.forEach((m) => (m.windup = 0));
   if (S.delivered >= CFG.goal) setStar(true);
   updateClock();
   $('touch').classList.add('hidden');
@@ -1070,7 +1073,9 @@ function updateArrow(time) {
   const [tx, ty] = toScreen(0, 0.5, 0);
   const a = Math.atan2(ty - py, tx - px);
   const d = 82 + Math.sin(time * 8) * 7;
-  const x = clamp(px + Math.cos(a) * d, 84, innerWidth - 84), y = clamp(py + Math.sin(a) * d, 180, innerHeight - 200);
+  // на низком экране поля по вертикали сжимаются вместе с ним
+  const top = Math.min(180, innerHeight * 0.45), bottom = Math.max(innerHeight - 200, innerHeight * 0.65);
+  const x = clamp(px + Math.cos(a) * d, 84, innerWidth - 84), y = clamp(py + Math.sin(a) * d, top, bottom);
   el.style.transform = `translate(${x}px, ${y}px)`;
   $('arrowShape').style.transform = `rotate(${a}rad)`;
 }
